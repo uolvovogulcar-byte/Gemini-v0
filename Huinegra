@@ -1,0 +1,273 @@
+-- ========================================================
+-- UNTITLED BOXING GAME • MOBILE GUI VERSION
+-- Разработано специально для телефонов (Delta, Codex, Arceus X)
+-- ========================================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local VIM = nil
+pcall(function()
+    VIM = game:GetService("VirtualInputManager")
+end)
+
+-- Переменные функций
+local DodgeEnabled = false
+local M1Enabled = false
+local BlockEnabled = false
+local ESPEnabled = false
+
+local lastDodgeTick = 0
+local lastAttackTick = 0
+local blockKeyDown = false
+local blockTimer = 0
+
+-- Функция уведомлений
+local function notify(text)
+    pcall(function()
+        StarterGui:SetCore("SendNotification", {
+            Title = "UBG Mobile Hub",
+            Text = text,
+            Duration = 1.2
+        })
+    end)
+end
+
+local function isPlayerBusy()
+    local char = LocalPlayer.Character
+    if not char then return true end
+    local hum = char:FindFirstChild("Humanoid")
+    if not hum or hum.Health <= 0 then return true end
+    return false
+end
+
+-- Создание графического меню (GUI) на экране телефона
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "UBGMobileGUI"
+ScreenGui.ResetOnSpawn = false
+pcall(function()
+    ScreenGui.Parent = game:GetService("CoreGui")
+end)
+if not ScreenGui.Parent then
+    ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+end
+
+-- Главная плавающая кнопка (открытие/закрытие меню)
+local ToggleButton = Instance.new("TextButton")
+ToggleButton.Name = "ToggleButton"
+ToggleButton.Size = UDim2.new(0, 50, 0, 50)
+ToggleButton.Position = UDim2.new(0, 20, 0, 100)
+ToggleButton.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+ToggleButton.BorderColor3 = Color3.fromRGB(0, 255, 128)
+ToggleButton.TextColor3 = Color3.fromRGB(0, 255, 128)
+ToggleButton.TextSize = 18
+ToggleButton.Font = Enum.Font.SourceSansBold
+ToggleButton.Text = "UBG"
+ToggleButton.Parent = ScreenGui
+ToggleButton.Active = true
+ToggleButton.Draggable = true
+
+-- Основное окно меню
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 220, 0, 260)
+MainFrame.Position = UDim2.new(0, 80, 0, 100)
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+MainFrame.BorderColor3 = Color3.fromRGB(0, 255, 128)
+MainFrame.Visible = false
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.new(1, 0, 0, 30)
+TitleLabel.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleLabel.TextSize = 14
+TitleLabel.Font = Enum.Font.SourceSansBold
+TitleLabel.Text = "UBG Mobile Menu"
+TitleLabel.Parent = MainFrame
+
+ToggleButton.MouseButton1Click:Connect(function()
+    MainFrame.Visible = not MainFrame.Visible
+end)
+
+-- Функция создания кнопок в меню
+local function createButton(name, posY, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 200, 0, 40)
+    btn.Position = UDim2.new(0, 10, 0, posY)
+    btn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    btn.TextColor3 = Color3.fromRGB(255, 50, 50)
+    btn.TextSize = 14
+    btn.Font = Enum.Font.SourceSansBold
+    btn.Text = name .. ": OFF 🔴"
+    btn.Parent = MainFrame
+    
+    local state = false
+    btn.MouseButton1Click:Connect(function()
+        state = not state
+        if state then
+            btn.BackgroundColor3 = Color3.fromRGB(0, 100, 50)
+            btn.TextColor3 = Color3.fromRGB(50, 255, 100)
+            btn.Text = name .. ": ON 🟢"
+        else
+            btn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+            btn.TextColor3 = Color3.fromRGB(255, 50, 50)
+            btn.Text = name .. ": OFF 🔴"
+        end
+        callback(state)
+    end)
+end
+
+-- Создаем кнопки для функций
+createButton("Auto-Dodge", 40, function(val) DodgeEnabled = val end)
+createButton("Auto-M1", 90, function(val) M1Enabled = val end)
+createButton("Auto-Block", 140, function(val) BlockEnabled = val end)
+createButton("ESP (ВХ)", 190, function(val) ESPEnabled = val end)
+
+
+-- ===== ЛОГИКА ФУНКЦИЙ =====
+
+-- 1. Auto-Dodge
+RunService.Heartbeat:Connect(function()
+    if not DodgeEnabled or not VIM or isPlayerBusy() then return end
+    local char = LocalPlayer.Character
+    if not char then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    local now = tick()
+    if now - lastDodgeTick < 0.5 then return end
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character then
+            local tChar = plr.Character
+            local tRoot = tChar:FindFirstChild("HumanoidRootPart")
+            local tHum = tChar:FindFirstChild("Humanoid")
+            
+            if tRoot and tHum and tHum.Health > 0 then
+                if (tRoot.Position - root.Position).Magnitude <= 14 then
+                    local animator = tHum:FindFirstChildOfClass("Animator")
+                    if animator then
+                        for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+                            local animId = track.Animation.AnimationId:lower()
+                            if animId:find("punch") or animId:find("attack") or animId:find("jab") or animId:find("hook") or animId:find("upper") or animId:find("m1") then
+                                lastDodgeTick = now
+                                task.wait(math.random(100, 150) / 1000)
+                                pcall(function()
+                                    VIM:SendKeyEvent(true, Enum.KeyCode.Q, false, game)
+                                    task.wait(0.03)
+                                    VIM:SendKeyEvent(false, Enum.KeyCode.Q, false, game)
+                                end)
+                                return
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
+
+-- 2. Auto-M1 (Удары)
+RunService.Heartbeat:Connect(function()
+    if not M1Enabled or not VIM or isPlayerBusy() then lastAttackTick = tick(); return end
+    local char = LocalPlayer.Character
+    if not char then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    local now = tick()
+    if now - lastAttackTick < 0.3 then return end
+
+    local targetInRange = false
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+            if (plr.Character.HumanoidRootPart.Position - root.Position).Magnitude <= 11 then
+                targetInRange = true
+                break
+            end
+        end
+    end
+
+    if not targetInRange then return end
+    if math.random(1, 100) > 40 then lastAttackTick = now; return end
+
+    pcall(function()
+        VIM:SendMouseButtonEvent(0, 0, 0, true, game, 1)
+        task.wait(0.03)
+        VIM:SendMouseButtonEvent(0, 0, 0, false, game, 1)
+    end)
+    lastAttackTick = now
+end)
+
+-- 3. Auto-Block (Блок)
+RunService.Heartbeat:Connect(function()
+    if not BlockEnabled or not VIM or isPlayerBusy() then
+        if blockKeyDown then
+            pcall(function() VIM:SendKeyEvent(false, Enum.KeyCode.E, false, game) end)
+            blockKeyDown = false
+        end
+        return
+    end
+    
+    local char = LocalPlayer.Character
+    if not char then return end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    local nearEnemy = false
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+            if (plr.Character.HumanoidRootPart.Position - root.Position).Magnitude <= 12 then
+                nearEnemy = true
+                break
+            end
+        end
+    end
+
+    local now = tick()
+    if nearEnemy and not blockKeyDown then
+        if now - blockTimer > 0.1 then
+            pcall(function() VIM:SendKeyEvent(true, Enum.KeyCode.E, false, game) end)
+            blockKeyDown = true
+            blockTimer = now
+        end
+    elseif not nearEnemy and blockKeyDown then
+        pcall(function() VIM:SendKeyEvent(false, Enum.KeyCode.E, false, game) end)
+        blockKeyDown = false
+    elseif blockKeyDown and now - blockTimer > 1.2 then
+        pcall(function() VIM:SendKeyEvent(false, Enum.KeyCode.E, false, game) end)
+        blockKeyDown = false
+        blockTimer = now
+    end
+end)
+
+-- 4. Mobile ESP (Использование Highlight — работает на любых мобильных экзекьюторах)
+RunService.RenderStepped:Connect(function()
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character then
+            local highlight = plr.Character:FindFirstChild("UBG_Highlight")
+            if ESPEnabled then
+                if not highlight then
+                    highlight = Instance.new("Highlight")
+                    highlight.Name = "UBG_Highlight"
+                    highlight.FillColor = Color3.fromRGB(0, 255, 128)
+                    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+                    highlight.FillTransparency = 0.5
+                    highlight.Parent = plr.Character
+                end
+            else
+                if highlight then
+                    highlight:Destroy()
+                end
+            end
+        end
+    end
+end)
+
+notify("Скрипт успешно запущен! Нажмите кнопку 'UBG' слева на экране.")
