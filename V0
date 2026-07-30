@@ -1,0 +1,335 @@
+-- ========================================================
+-- LEASTER HUB v13 • SAFE INJECTION (UBG)
+-- Горячие клавиши:
+-- [RightControl] - Auto Dodge (Уклонение)
+-- [RightShift]   - Auto M1 (Удары)
+-- [RightAlt]     - Auto Block (Блок)
+-- [Ctrl + E]     - ESP (ВХ по игрокам)
+-- [Ctrl + F]     - FPS Boost (Оптимизация графики)
+-- ========================================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local VIM = game:GetService("VirtualInputManager")
+local Lighting = game:GetService("Lighting")
+local StarterGui = game:GetService("StarterGui")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- ===== СОСТОЯНИЯ =====
+local DodgeEnabled = false
+local M1Enabled = false
+local BlockEnabled = false
+local ESPEnabled = false
+local FPSEnabled = false
+
+-- ===== УВЕДОМЛЕНИЯ =====
+local function notify(title, text)
+    pcall(function()
+        StarterGui:SetCore("SendNotification", {
+            Title = title,
+            Text = text,
+            Duration = 1.2
+        })
+    end)
+end
+
+-- ===== ПРОВЕРКА АКТИВНОСТИ И ЧАТА =====
+local function isPlayerActive()
+    if UserInputService:GetFocusedTextBox() then return true end
+    return UserInputService:IsKeyDown(Enum.KeyCode.W) or
+           UserInputService:IsKeyDown(Enum.KeyCode.A) or
+           UserInputService:IsKeyDown(Enum.KeyCode.S) or
+           UserInputService:IsKeyDown(Enum.KeyCode.D) or
+           UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) or
+           UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+end
+
+-- ===== ГОРЯЧИЕ КЛАВИШИ =====
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed or UserInputService:GetFocusedTextBox() then return end
+    local k = input.KeyCode
+
+    if k == Enum.KeyCode.RightControl then
+        DodgeEnabled = not DodgeEnabled
+        notify("Leaster Hub", "Auto Dodge: " .. (DodgeEnabled and "ON 🟢" else "OFF 🔴"))
+
+    elseif k == Enum.KeyCode.RightShift then
+        M1Enabled = not M1Enabled
+        notify("Leaster Hub", "Auto M1: " .. (M1Enabled and "ON 🟢" else "OFF 🔴"))
+
+    elseif k == Enum.KeyCode.RightAlt then
+        BlockEnabled = not BlockEnabled
+        notify("Leaster Hub", "Auto Block: " .. (BlockEnabled and "ON 🟢" else "OFF 🔴"))
+
+    elseif k == Enum.KeyCode.E and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+        ESPEnabled = not ESPEnabled
+        notify("Leaster Hub", "ESP: " .. (ESPEnabled and "ON 🟢" else "OFF 🔴"))
+
+    elseif k == Enum.KeyCode.F and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+        FPSEnabled = not FPSEnabled
+        if FPSEnabled then
+            pcall(function()
+                settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+                Lighting.GlobalShadows = false
+                Lighting.FogEnd = 50
+                Lighting.Brightness = 1.5
+                for _, obj in ipairs(workspace:GetDescendants()) do
+                    if obj:IsA("Decal") or obj:IsA("Texture") or obj:IsA("ParticleEmitter") or obj:IsA("Trail") then
+                        obj:Destroy()
+                    end
+                end
+            end)
+            notify("Leaster Hub", "FPS Boost Activated 🚀")
+        end
+    end
+end)
+
+-- ===== AUTO DODGE =====
+local lastDodge = 0
+local function processDodge()
+    if not DodgeEnabled or isPlayerActive() then return end
+    local char = LocalPlayer.Character
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+    local myRoot = char.HumanoidRootPart
+    local hum = char:FindFirstChild("Humanoid")
+    if not hum or hum.Health <= 0 then return end
+
+    local now = tick()
+    if now - lastDodge < math.random(60, 110) / 100 then return end
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player == LocalPlayer then continue end
+        local targetChar = player.Character
+        if targetChar and targetChar:FindFirstChild("Humanoid") then
+            local targetHum = targetChar.Humanoid
+            local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
+            if targetRoot and targetHum.Health > 0 then
+                if (targetRoot.Position - myRoot.Position).Magnitude < 18 then
+                    local animator = targetHum:FindFirstChildOfClass("Animator")
+                    if animator then
+                        for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+                            local animId = track.Animation.AnimationId:lower()
+                            local animName = track.Name:lower()
+                            if animId:find("punch") or animId:find("attack") or animId:find("hit") or 
+                               animId:find("jab") or animId:find("hook") or animId:find("upper") or
+                               animName:find("punch") or animName:find("attack") or animName:find("swing") then
+                                
+                                if math.random(1, 100) <= 85 then
+                                    VIM:SendKeyEvent(true, Enum.KeyCode.Q, false, game)
+                                    task.wait(0.04)
+                                    VIM:SendKeyEvent(false, Enum.KeyCode.Q, false, game)
+                                end
+                                lastDodge = now
+                                return
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- ===== AUTO M1 =====
+local lastAttack = 0
+local function processM1()
+    if not M1Enabled or isPlayerActive() then lastAttack = tick(); return end
+    local char = LocalPlayer.Character
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+    local hum = char:FindFirstChild("Humanoid")
+    if not hum or hum.Health <= 0 then return end
+    local myRoot = char.HumanoidRootPart
+
+    local now = tick()
+    if now - lastAttack < math.random(180, 350) / 100 then return end
+
+    local targetFound = false
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+            if (plr.Character.HumanoidRootPart.Position - myRoot.Position).Magnitude <= 12 then
+                targetFound = true
+                break
+            end
+        end
+    end
+    if not targetFound then return end
+
+    if math.random(1, 100) > 30 then
+        lastAttack = now
+        return
+    end
+
+    VIM:SendMouseButtonEvent(0, 0, 0, true, game, 1)
+    task.wait(0.04)
+    VIM:SendMouseButtonEvent(0, 0, 0, false, game, 1)
+    lastAttack = now
+end
+
+-- ===== AUTO BLOCK =====
+local blockKeyDown = false
+local blockTimer = 0
+local function processBlock()
+    if not BlockEnabled or isPlayerActive() then
+        if blockKeyDown then
+            VIM:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+            blockKeyDown = false
+        end
+        return
+    end
+    
+    local char = LocalPlayer.Character
+    if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+    local myRoot = char.HumanoidRootPart
+
+    local nearEnemy = false
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+            if (plr.Character.HumanoidRootPart.Position - myRoot.Position).Magnitude <= 12 then
+                nearEnemy = true
+                break
+            end
+        end
+    end
+
+    local now = tick()
+    if nearEnemy and not blockKeyDown then
+        if now - blockTimer > math.random(80, 150) / 100 then
+            VIM:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+            blockKeyDown = true
+            blockTimer = now
+        end
+    elseif not nearEnemy and blockKeyDown then
+        VIM:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+        blockKeyDown = false
+    elseif blockKeyDown and now - blockTimer > math.random(70, 130) / 100 then
+        VIM:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+        blockKeyDown = false
+        blockTimer = now
+    end
+end
+
+-- ===== ESP =====
+local espList = {}
+local function processESP()
+    if not ESPEnabled then
+        for _, e in ipairs(espList) do
+            if e.box then e.box.Visible = false end
+            if e.nameTag then e.nameTag.Visible = false end
+            if e.infoTag then e.infoTag.Visible = false end
+        end
+        return
+    end
+
+    local targets = {}
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character then
+            local hum = plr.Character:FindFirstChild("Humanoid")
+            local root = plr.Character:FindFirstChild("HumanoidRootPart")
+            if hum and root and hum.Health > 0 then
+                table.insert(targets, {character = plr.Character, hum = hum, root = root, name = plr.Name})
+            end
+        end
+    end
+
+    for i = #espList, 1, -1 do
+        local esp = espList[i]
+        local exists = false
+        for _, t in ipairs(targets) do
+            if esp.target == t then exists = true break end
+        end
+        if not exists then
+            pcall(function()
+                if esp.box then esp.box:Remove() end
+                if esp.nameTag then esp.nameTag:Remove() end
+                if esp.infoTag then esp.infoTag:Remove() end
+            end)
+            table.remove(espList, i)
+        end
+    end
+
+    for _, t in ipairs(targets) do
+        local found = false
+        for _, esp in ipairs(espList) do
+            if esp.target == t then found = true break end
+        end
+        if not found then
+            local success, box = pcall(function() return Drawing.new("Square") end)
+            local success2, nameTag = pcall(function() return Drawing.new("Text") end)
+            local success3, infoTag = pcall(function() return Drawing.new("Text") end)
+            
+            if success and success2 and success3 then
+                box.Thickness = 1.5
+                box.Color = Color3.fromRGB(255, 45, 85)
+                box.Filled = false
+                box.Visible = false
+
+                nameTag.Size = 12
+                nameTag.Color = Color3.fromRGB(255, 255, 255)
+                nameTag.Center = true
+                nameTag.Outline = true
+                nameTag.Visible = false
+
+                infoTag.Size = 11
+                infoTag.Color = Color3.fromRGB(200, 200, 200)
+                infoTag.Center = true
+                infoTag.Outline = true
+                infoTag.Visible = false
+
+                table.insert(espList, {target = t, box = box, nameTag = nameTag, infoTag = infoTag})
+            end
+        end
+    end
+
+    for _, esp in ipairs(espList) do
+        local t = esp.target
+        if t.root and t.hum and t.hum.Health > 0 then
+            local pos, onScreen = Camera:WorldToViewportPoint(t.root.Position)
+            if onScreen then
+                local dist = (t.root.Position - Camera.CFrame.Position).Magnitude
+                local scale = 1 / (dist * math.tan(math.rad(Camera.FieldOfView / 2)) * 2)
+                local size = Vector2.new(140 * scale, 190 * scale)
+                local boxPos = Vector2.new(pos.X - size.X/2, pos.Y - size.Y/2)
+                
+                if esp.box then
+                    esp.box.Size = size
+                    esp.box.Position = boxPos
+                    esp.box.Visible = true
+                end
+                if esp.nameTag then
+                    esp.nameTag.Text = t.name
+                    esp.nameTag.Position = Vector2.new(pos.X, boxPos.Y - 14)
+                    esp.nameTag.Visible = true
+                end
+                if esp.infoTag then
+                    local stamina = t.hum:FindFirstChild("Stamina") or t.hum:FindFirstChild("StaminaValue")
+                    local stText = stamina and ("Stamina: "..math.floor(stamina.Value)) or ""
+                    esp.infoTag.Text = "HP: "..math.floor(t.hum.Health).." | "..stText.." | "..math.floor(dist).."m"
+                    esp.infoTag.Position = Vector2.new(pos.X, boxPos.Y + size.Y + 4)
+                    esp.infoTag.Visible = true
+                end
+            else
+                if esp.box then esp.box.Visible = false end
+                if esp.nameTag then esp.nameTag.Visible = false end
+                if esp.infoTag then esp.infoTag.Visible = false end
+            end
+        else
+            if esp.box then esp.box.Visible = false end
+            if esp.nameTag then esp.nameTag.Visible = false end
+            if esp.infoTag then esp.infoTag.Visible = false end
+        end
+    end
+end
+
+-- ===== ПОТОКИ =====
+RunService.Heartbeat:Connect(function()
+    processDodge()
+    processM1()
+    processBlock()
+end)
+
+RunService.RenderStepped:Connect(processESP)
+
+notify("Leaster Hub v13", "Скрипт успешно инжекчен без киков!")
+
